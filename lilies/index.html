@@ -1,0 +1,418 @@
+<!doctype html>
+<!--
+  ASCII Lilies 3D
+  Author: denis.ascii - https://asciistudio.art - https://www.instagram.com/denis.ascii/
+
+  RU: Бесплатно для личного использования и учёбы. Публикуете видео, скрин или свою версию -
+      отметьте автора: @denis.ascii. Не удаляйте эту подпись. Продавать нельзя.
+  EN: Free for personal use and learning. If you post a video, a screenshot or your own version,
+      credit the author: @denis.ascii. Keep this notice. Not for resale.
+-->
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>ASCII Lilies 3D · denis.ascii</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#050506;overflow:hidden;overscroll-behavior:none}
+body{color:#a59c98;font:13px system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+main{height:100vh;height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.stage{flex:1;min-height:0;display:flex}
+canvas{display:block;width:100%;height:100%;object-fit:contain;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;outline:none}
+canvas:active{cursor:grabbing}
+footer{flex:none;display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;padding:10px 12px 12px}
+button{font:inherit;background:#17151a;color:#eee4df;border:1px solid #49424a;border-radius:20px;padding:9px 16px;cursor:pointer;touch-action:manipulation}
+button:active{background:#232027}
+</style>
+<main><div class="stage"><canvas tabindex="0" aria-label="ASCII Lilies 3D. Drag or use arrow keys to rotate."></canvas></div><footer>Drag to rotate <button type="button">Grow again</button> <a href="https://www.instagram.com/denis.ascii/" target="_blank" rel="noopener" style="color:#eee4df">made by denis.ascii</a></footer></main>
+<script>
+'use strict';
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+const COLS=180,ROWS=210,CW=6,CH=9,CELLS=COLS*ROWS,PW=COLS*CW,PH=ROWS*CH;
+canvas.width=PW;canvas.height=PH;
+const zbuf=new Float32Array(CELLS),gbuf=new Uint8Array(CELLS),cbuf=new Uint32Array(CELLS);
+const frame=ctx.createImageData(PW,PH),pix=new Uint32Array(frame.data.buffer);
+const {sin,cos,PI,max,min,abs,exp,floor,round,ceil,atan2,hypot,pow}=Math;
+const clamp=v=>v<0?0:v>1?1:v;
+const ease=v=>{v=clamp(v);return v*v*(3-2*v)};
+const lerp=(a,b,k)=>a+(b-a)*k;
+const span=(t,r)=>ease((t-r[0])/(r[1]-r[0]));
+const h1=n=>{const s=sin(n*127.1+311.7)*43758.5453;return s-floor(s)};
+const h3=(a,b,c)=>{const s=sin(a*12.9898+b*78.233+c*37.719)*43758.5453;return s-floor(s)};
+const unit=v=>{const l=hypot(v[0],v[1],v[2])||1;return [v[0]/l,v[1]/l,v[2]/l]};
+
+// ---------- печатные знаки: маски рисуются один раз, цвет кладётся при выводе ----------
+const MASK=[];
+(function(){
+ const c=document.createElement('canvas');c.width=CW;c.height=CH;
+ const g=c.getContext('2d',{willReadFrequently:true});
+ for(let code=33;code<127;code++){
+  g.fillStyle='#000';g.fillRect(0,0,CW,CH);g.fillStyle='#fff';
+  g.font='bold 10px ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace';
+  g.textAlign='center';g.textBaseline='middle';g.fillText(String.fromCharCode(code),CW/2,CH/2+.5);
+  const d=g.getImageData(0,0,CW,CH).data,m=new Uint8Array(CW*CH);
+  for(let i=0;i<m.length;i++)m[i]=d[i*4];
+  MASK[code]=m;
+ }
+})();
+// ---------- цвет: таблица hsl -> rgb ----------
+const INKS=new Uint32Array(120*21*51);
+function ink(h,s,l){
+ const hq=((round(h/3)%120)+120)%120,sq=round(clamp(s/100)*20),lq=round(clamp(l/100)*50),i=(hq*21+sq)*51+lq;
+ let c=INKS[i];
+ if(!c){
+  const H=hq*3,S=sq/20,L=lq/50,a=S*min(L,1-L);
+  const f=n=>{const k=(n+H/30)%12;return round(255*(L-a*max(-1,min(k-3,9-k,1))))};
+  c=INKS[i]=(0xFF000000|f(4)<<16|f(8)<<8|f(0))>>>0;
+ }
+ return c;
+}
+// Плотность знака растёт вместе со светом: на освещённом изгибе самые плотные знаки.
+const RAMP=':=+xoO0088##@@';
+const rampCode=light=>RAMP.charCodeAt(min(RAMP.length-1,floor(clamp(light)*RAMP.length)));
+
+// ---------- камера ----------
+const CAM=260,ZOOM=14.2,YC=57;
+let yaw=0,pitch=.07,slide=0,tilt=0,cy=1,sy=0,cp=1,sp=0;
+let LX=0,LY=0,LZ=1,VX=0,VY=0,VZ=1; // свет и взгляд в мировых координатах
+function put(x,y,z,code,col,bias){
+ const X=x*cy-z*sy,F=x*sy+z*cy,H=y-YC;
+ const U=H*cp-F*sp,Z=F*cp+H*sp;
+ const k=ZOOM*CAM/(CAM-Z);
+ const c=floor(COLS/2+X*k/CW),r=floor(ROWS/2-U*k/CH);
+ if(c<0||r<0||c>=COLS||r>=ROWS)return;
+ const i=r*COLS+c,d=Z+(bias||0);if(d<=zbuf[i])return;
+ zbuf[i]=d;gbuf[i]=code;cbuf[i]=col;
+}
+// Штрих по направлению линии на экране: - / | \
+function stroke(dx,dy,dz){
+ const X=dx*cy-dz*sy,F=dx*sy+dz*cy,U=dy*cp-F*sp;
+ let a=atan2(U,X);if(a<0)a+=PI;
+ return a<PI/8||a>=7*PI/8?45:a<3*PI/8?47:a<5*PI/8?124:92;
+}
+function toWorld(X,Y,Z){const h=Y*cp+Z*sp,f=-Y*sp+Z*cp;return [X*cy+f*sy,h,-X*sy+f*cy]}
+
+// ---------- ветер: отдельные порывы сбоку, между ними тишина ----------
+const WX=.96,WZ=-.28,GAP=7.6;
+const rLeaf=x=>x<=0?0:(x/.36)*exp(1-x/.36);                 // лист отвечает сразу
+const rStem=x=>x<=0?0:(x/.9)*exp(1-x/.9);                   // стебель - следом
+const rHead=x=>{x-=.42;return x<=0?0:exp(-x/1.5)*sin(1.25*x)/.496}; // тяжёлая головка догоняет и мягко возвращается
+function wind(t,resp){
+ let s=0;const n=floor(t/GAP);
+ for(let k=n-2;k<=n;k++){if(k<0)continue;s+=(.55+.45*h1(k+40))*resp(t-(k*GAP+2.4+2.8*h1(k)))}
+ return s;
+}
+
+// ---------- палитры (оттенок в градусах, красно-розовые заданы отрицательными) ----------
+const mkPal=o=>{const fs=o.fs||85,fl0=o.fl0||30,fl1=o.fl1||62;
+ return Object.assign({fs,fl0,fl1,th:o.fh-10,ts:90,tl0:18,tl1:42,tr:.36,mid:.4,rim:8,rimS:6,
+  bh:o.fh,bs:fs*.62,bl0:fl0+2,bl1:fl1+8,sh:o.fh-8,ss:80,sl0:10,sl1:22,dens:.26,blH:o.fh,blS:92,
+  fil:[70,40],anth:[36,100,56],anthD:[22,92,40]},o)};
+const PAL={
+ cream:mkPal({fh:50,fs:58,fl0:42,fl1:93,th:22,ts:92,tl0:40,tl1:70,tr:.46,mid:.8,rim:5,rimS:10,bh:58,bs:30,bl0:32,bl1:78,sh:-14,ss:64,sl0:24,sl1:40,dens:.40,blH:24,blS:86}),
+ crimson:mkPal({fh:-23,fs:84,fl0:26,fl1:60,th:-10,tl0:16,tl1:40,rim:22,rimS:26,mid:.35,sh:-22,sl0:10,sl1:20,dens:.3,anth:[20,88,46]}),
+ red:mkPal({fh:2,fs:88,fl0:26,fl1:56,th:-8,tl0:12,tl1:32,sh:-10,dens:.22}),
+ yellow:mkPal({fh:50,fs:94,fl0:34,fl1:64,th:32,tl0:32,tl1:56,sh:12,ss:85,sl0:22,sl1:34,dens:.3,anth:[20,90,42],anthD:[12,85,30]}),
+ blue:mkPal({fh:222,fs:84,fl0:30,fl1:66,th:252,tl0:16,tl1:40,rim:18,rimS:0,mid:.5,sh:245,sl0:10,sl1:20,dens:.24,bh:215,fil:[190,35]}),
+ magenta:mkPal({fh:-58,fs:66,fl0:26,fl1:58,th:-45,tl0:14,tl1:34,sh:-50,dens:.22}),
+ pink:mkPal({fh:-32,fs:74,fl0:46,fl1:80,th:-18,ts:85,tl0:32,tl1:56,rim:10,sh:-16,sl0:24,sl1:36,dens:.3}),
+ white:mkPal({fh:70,fs:14,fl0:46,fl1:96,th:82,ts:60,tl0:38,tl1:68,tr:.3,mid:.5,rim:2,rimS:0,bs:14,sh:30,ss:50,sl0:30,sl1:44,dens:.12}),
+ burgundy:mkPal({fh:-12,fs:80,fl0:16,fl1:42,th:-14,tl0:8,tl1:24,sh:-14,sl0:6,sl1:12,dens:.18,rim:10}),
+ peach:mkPal({fh:22,fs:90,fl0:44,fl1:76,th:8,tl0:30,tl1:54,sh:-8,sl0:22,sl1:34,dens:.3}),
+ orange:mkPal({fh:28,fs:95,fl0:34,fl1:60,th:10,tl0:22,tl1:44,sh:0,sl0:14,sl1:26,dens:.34}),
+ violet:mkPal({fh:-88,fs:58,fl0:38,fl1:76,th:-70,tl0:22,tl1:46,sh:-70,sl0:16,sl1:28,dens:.24,rim:10}),
+ blush:mkPal({fh:-10,fs:60,fl0:40,fl1:84,th:12,tl0:32,tl1:62,bh:42,bs:38,bl0:32,bl1:74,blH:10,blS:88,tip:[-10,62],dens:.2,fil:null}),
+ green:mkPal({fh:80,fs:40,fl0:30,fl1:70,th:60,bh:88,bs:42,bl0:26,bl1:62,blH:70,blS:50,dens:0,fil:null})
+};
+
+// ---------- букет: побеги выходят из одной точки ----------
+// c - центр венчика, face - куда смотрит цветок, b - время начала раскрытия
+const BOUQUET=[
+ {pal:'cream',c:[2,44,22],face:[.15,.1,.98],L:25,hero:1},        // крупная кремовая, передний план
+ {pal:'white',c:[-19,66,-14],L:21,b:10.5},
+ {pal:'violet',c:[-15,40,-10],L:19,b:11.2},
+ {pal:'burgundy',c:[0,46,-21],L:21,b:12},
+ {pal:'yellow',c:[-21,52,10],L:21,b:13},
+ {pal:'peach',c:[18,60,-15],L:21,b:13.5},
+ {pal:'white',c:[17,38,-9],L:19,b:14},
+ {pal:'blue',c:[21,53,11],L:21,b:14.5},
+ {pal:'orange',c:[3,82,-16],L:20,b:15},
+ {pal:'crimson',c:[-15,74,13],face:[-.74,.1,.66],L:20,b:15.5},   // малиновая вполоборота, выше и левее
+ {pal:'red',c:[5,78,16],L:22,b:17},
+ {pal:'magenta',c:[20,76,8],L:20,b:18},
+ {pal:'pink',c:[-6,92,2],L:19,b:19},
+ {pal:'blush',head:[6,93,-3],bud:[.1,.99,.04],L:19,crack:[21,25],half:.2}, // верхний полузакрытый бутон
+ {pal:'green',head:[27,86,1],bud:[.45,.88,.05],L:10},
+ {pal:'green',head:[-29,72,-3],bud:[-.6,.8,-.05],L:9}
+];
+const G=x=>pow(ease(x),.7);
+let SX=0,SY=0,SZ=0;
+function bez(p,u){
+ const m=1-u,b0=m*m*m,b1=3*m*m*u,b2=3*m*u*u,b3=u*u*u,P=p.P;
+ SX=b0*P[0]+b1*P[3]+b2*P[6]+b3*P[9];SY=b0*P[1]+b1*P[4]+b2*P[7]+b3*P[10];SZ=b0*P[2]+b1*P[5]+b2*P[8]+b3*P[11];
+}
+// Стебель: основание закреплено, прогиб и ветер нарастают к верхушке.
+function stemAt(p,u){
+ bez(p,u);
+ const u2=u*u,q=p.ampNow*(p.wS*u2+(p.wH-p.wS)*u2*u2*u),sg=p.sagNow*u2*u;
+ SX+=WX*q+p.iX*u2+p.fx*sg*.55;
+ SZ+=WZ*q+p.iZ*u2+p.fz*sg*.55;
+ SY-=sg+.022*q*q;
+}
+function mkPlant(o,i){
+ const p={i,ph:i*2.39996+.7,L:o.L,pal:PAL[o.pal],half:o.half||.28,rot:PI/6+.9*h1(i+3),wS:0,wH:0,sagNow:0,iX:0,iZ:0,ampNow:0};
+ let head,bud;
+ if(o.c){
+  p.face=unit(o.face||[o.c[0]*.8,(o.c[1]-56)*.5,o.c[2]+(o.c[2]>0?6:-6)]);p.hero=!!o.hero;
+  head=[o.c[0]-p.face[0]*.42*o.L,o.c[1]-p.face[1]*.42*o.L,o.c[2]-p.face[2]*.42*o.L];
+  bud=unit([p.face[0]*.5,.8,p.face[2]*.5]);
+  if(o.hero){p.grow=[.2,8.5];p.swell=[5,10];p.crack=[10.2,12.2];p.spread=[12.9,16.8];p.curl=[16.2,19.2]}
+  else{const b=o.b;p.grow=[.25+.13*i,b-1.5];p.swell=[b-5.5,b-.3];p.crack=[b,b+1.6];p.spread=[b+2.1,b+5.6];p.curl=[b+5,b+7.6]}
+  p.sag=o.L*.19;
+ }else{
+  head=o.head;bud=unit(o.bud);p.face=null;p.grow=[.3+.13*i,14];p.swell=[11,18];p.crack=o.crack||null;p.sag=o.L*.06;
+ }
+ p.amp=2+head[1]*.036;
+ const b0=[1.3*cos(i*2.4),0,1.3*sin(i*2.4)],q=head[1]*.3;
+ p.P=[b0[0],0,b0[2],head[0]*.22,head[1]*.5,head[2]*.22,head[0]-bud[0]*q,head[1]-bud[1]*q,head[2]-bud[2]*q,head[0],head[1],head[2]];
+ const f=p.face||bud,fl=hypot(f[0],f[2])||1;p.fx=f[0]/fl;p.fz=f[2]/fl;
+ p.x0=unit(abs(f[1])>.9?[1,0,0]:[f[2],0,-f[0]]);   // устойчивая поперечная ось венчика
+ let len=0,px=b0[0],py=0,pz=b0[2];
+ for(let n=1;n<=40;n++){bez(p,n/40);len+=hypot(SX-px,SY-py,SZ-pz);px=SX;py=SY;pz=SZ}
+ p.len=len;
+ // три длинных листа у основания; у кремовой ближний лист смотрит вперёд-влево
+ const az0=atan2(head[2],head[0]);
+ const ls=[[.06,30,az0+.5+1.2*h1(i),.6],[.11,27,az0-.9-1.1*h1(i+9),.7],[.17,23,az0+2.6+1.5*h1(i+5),.6]];
+ if(o.hero)ls[1]=[.14,29,2.25,1.25];
+ p.leaves=ls.map(([u,ln,az,tw])=>{
+  let a=0,b=1;for(let n=0;n<24;n++){const m=(a+b)/2;if(G(m)<u)a=m;else b=m}
+  return {u,len:ln*(.85+.3*h1(i*7+u*40)),az,tw,elev:.85+.4*h1(i*5+u*30),roll:.9*sin(az*3.1+u*17),t0:p.grow[0]+a*(p.grow[1]-p.grow[0])};
+ });
+ return p;
+}
+const plants=BOUQUET.map(mkPlant);
+
+// ---------- лист: выходит сложенным вдоль жилки, удлиняется, расправляется ----------
+function drawLeaf(p,lf,t){
+ const lp=(t-lf.t0)/3.6;if(lp<=0)return;
+ const grow=ease(lp/.8),unfold=ease((lp-.3)/.7),decline=ease((lp-.12)/.88);
+ stemAt(p,lf.u);
+ let mx=SX,my=SY,mz=SZ;
+ const lag=(mx*WX+mz*WZ+45)*.012;
+ const gust=wind(t-lag,rLeaf),push=wind(t-lag-.1,rStem);
+ const dx=cos(lf.az),dz=sin(lf.az),cx=dz,cz=-dx;      // d - направление листа, c - поперёк
+ const len=lf.len*grow,wid=lf.len*.085*grow*(.5+.5*unfold);
+ const a0=lerp(1.46,lf.elev,decline),kap=(.75*decline+.10*push)*lerp(.8,1.15,h1(p.i*9+lf.u*50));
+ const fold=lerp(1.40,.22,unfold);
+ const side=dx*WZ-dz*WX>0?1:-1;
+ const hue=lerp(86,112,unfold),sat=lerp(66,62,unfold);
+ const NL=max(6,ceil(len*2.6)),ds=len/NL,cf=cos(fold),sf=sin(fold);
+ for(let n=0;n<=NL;n++){
+  const s=n/NL,al=a0-kap*s,ca=cos(al),sa=sin(al);
+  const tw=lf.roll*unfold*(.4+.6*s)+side*(lf.tw*gust*s*(.35+.65*s)+.05*sin(1.3*t+p.ph+lf.az)*s),ct=cos(tw),st=sin(tw);
+  // n - нормаль пластинки, c' и n' - после поворота листа ребром
+  const nx=-sa*dx,ny=ca,nz=-sa*dz;
+  const c1x=ct*cx+st*nx,c1y=st*ny,c1z=ct*cz+st*nz;
+  const n1x=-st*cx+ct*nx,n1y=ct*ny,n1z=-st*cz+ct*nz;
+  const w=wid*pow(sin(PI*pow(s,.7)),.9);
+  const code=stroke(ca*dx,sa,ca*dz);
+  for(let j=-5;j<=5;j++){
+   const v=j/5,a=abs(v)*w,sg=j<0?-1:1;
+   const qx=mx+a*(sg*cf*c1x+sf*n1x),qy=my+a*(sg*cf*c1y+sf*n1y),qz=mz+a*(sg*cf*c1z+sf*n1z);
+   const lx=-sg*sf*c1x+cf*n1x,ly=-sg*sf*c1y+cf*n1y,lz=-sg*sf*c1z+cf*n1z;
+   const light=clamp(.42+.58*abs(lx*LX+ly*LY+lz*LZ));
+   if(j===0)put(qx,qy,qz,code,ink(hue-12,sat,lerp(46,76,light)));
+   else put(qx,qy,qz,j&1?rampCode(light):code,ink(hue+(j&1?0:4),sat,lerp(24,60,light)));
+  }
+  mx+=ds*ca*dx;my+=ds*sa;mz+=ds*ca*dz;
+ }
+}
+
+// ---------- цветок ----------
+let INK=0,SPECK=false;
+function tepalInk(pal,outer,u,v,light,front,o,ripe){
+ const av=abs(v);let h,s,l;SPECK=false;
+ if(front){
+  const warm=max(1-ease((u-.04)/pal.tr),pal.mid*(1-ease(av/.32))*(1-ease((u-.15)/.5)));
+  h=lerp(pal.fh,pal.th,warm);s=lerp(pal.fs,pal.ts,warm);
+  l=lerp(lerp(pal.fl0,pal.fl1,light),lerp(pal.tl0,pal.tl1,light),warm);
+  if(av>.8){const e=(av-.8)*5;l+=pal.rim*e;s-=pal.rimS*e}
+  if(u<.075){h=lerp(h,76,.75);s=62;l=lerp(34,60,light)}
+  // Крапинки привязаны к решётке (u,v) самого лепестка и не уезжают при росте и повороте.
+  if(pal.dens&&u>.11&&u<.6&&av>.07&&av<.84){
+   const d=pal.dens*(1-ease((u-.14)/.44));
+   if(h3(floor(u*30),floor((v+1)*6.5),outer?3:11)<d){SPECK=true;h=pal.sh;s=pal.ss;l=lerp(pal.sl0,pal.sl1,light)}
+  }
+  if(ripe<1){const gr=(1-ripe)*.85;h=lerp(h,98,gr);s=lerp(s,46,gr);l=lerp(l,lerp(24,58,light),gr);SPECK=false}
+ }else{
+  h=pal.bh;s=pal.bs;l=lerp(pal.bl0,pal.bl1,light);
+  if(pal.tip){const k=ease((u-.35)/.6)*ripe;h=lerp(h,pal.tip[0],k);s=lerp(s,pal.tip[1],k)}
+  // В щели между наружными лепестками первой видна тёплая середина.
+  if(!outer){const k=(1-ease(o/.55))*(1-ease(abs(u-.5)/.48))*ripe;h=lerp(h,pal.blH,k);s=lerp(s,pal.blS,k);l=lerp(l,lerp(36,66,light),k)}
+  if(av<.13){h=lerp(h,94,.45);s=lerp(s,44,.4)}
+  const gr=max((1-ripe)*.85,.7*(1-ease(u/.22)));
+  h=lerp(h,98,gr);s=lerp(s,46,gr);l=lerp(l,lerp(24,58,light),gr);
+ }
+ INK=ink(h,s,l);
+}
+function drawFlower(p,t,bx,by,bz,ax,ay,az,size,oOut,oIn,curl,ripe,gust){
+ // Локальные оси: A - ось цветка, E1 и E2 - плоскость венчика.
+ const X0=p.x0,d0=X0[0]*ax+X0[1]*ay+X0[2]*az;
+ let e1x=X0[0]-d0*ax,e1y=X0[1]-d0*ay,e1z=X0[2]-d0*az;const l1=hypot(e1x,e1y,e1z)||1;e1x/=l1;e1y/=l1;e1z/=l1;
+ const e2x=ay*e1z-az*e1y,e2y=az*e1x-ax*e1z,e2z=ax*e1y-ay*e1x;
+ const vl0=VX*e1x+VY*e1y+VZ*e1z,vl1=VX*e2x+VY*e2y+VZ*e2z,vl2=VX*ax+VY*ay+VZ*az;
+ const ll0=LX*e1x+LY*e1y+LZ*e1z,ll1=LX*e2x+LY*e2y+LZ*e2z,ll2=LX*ax+LY*ay+LZ*az;
+ const pal=p.pal,NP=max(10,ceil(size*2.8)),big=p.hero;
+ for(let k=0;k<6;k++){
+  const outer=k%2===0,hk=h1(p.i*17+k*3.1);
+  const o=clamp((outer?oOut:oIn)*(1+.10*(hk-.5))),c=curl*(.85+.3*hk);
+  const ang=p.rot+k*PI/3+.05*(hk-.5),ca=cos(ang),sa=sin(ang);
+  const Lk=size*(outer?.95:1)*(.97+.06*hk),W=outer?.17:.215;
+  const M=max(3,ceil(W*Lk*2.8)),hs=.55/M,step=Lk/NP;
+  const flut=o*(.012+.05*gust)*sin(2.15*t+k*1.7+p.ph)+o*.014*sin(.9*t+k*2.3);
+  const inner=outer?1:lerp(.86,1,o),cup=.3*o,asym=1+.09*(hk-.5),rec=outer?.6:.4;
+  // касательная к жилке -> знак штриха; радиальная ось лепестка в мире
+  const rx=ca*e1x+sa*e2x,ry=ca*e1y+sa*e2y,rz=ca*e1z+sa*e2z;
+  const qx=-sa*e1x+ca*e2x,qy=-sa*e1y+ca*e2y,qz=-sa*e1z+ca*e2z;
+  let r=0,a=0;
+  for(let n=0;n<=NP;n++){
+   const u=n/NP;
+   const phc=.62-1.27*u,pho=(.5+.86*ease(u/.45))*asym;
+   const rc=max(0,(u-.65)/.35);
+   const ph=phc+(pho-phc)*o+c*rec*rc*rc+flut*u*u*u*u;
+   const sp=sin(ph),cph=cos(ph);
+   const rr=max(0,r)*inner;
+   const w=W*Lk*pow(sin(PI*pow(u,1.1)),.85)*(1-.4*u*u*u*u*u*u)*lerp(.9,1,o)*lerp(1.7-1.2*u,1,o);
+   const Rc=max(rr*(1+3.5*o),w/1.3,.05);
+   let veinCode=stroke(sp*rx+cph*ax,sp*ry+cph*ay,sp*rz+cph*az);if(veinCode===45)veinCode=61; // на лепестке горизонтальный штрих плотнее: =
+   for(let j=-M;j<=M;j++){
+    const v=j/M,av=abs(v),dl=v*w/Rc,cd=cos(dl),sd=sin(dl);
+    const cupOff=cup*w*v*v;
+    const rad=rr-Rc*(1-cd)-cph*cupOff,tan=Rc*sd;
+    const axl=a+sp*cupOff+.03*Lk*o*av*av*av*sin(11*u+k*2.1);
+    // нормаль внутренней стороны в локальных осях (x - вдоль лепестка, y - поперёк)
+    const tl=2*cup*v-.3*(v<0?-1:1)*max(0,1-av/.25),nn=1/Math.sqrt(1+tl*tl);
+    const nr=(-cph*cd+tl*sd)*nn,nt=(-cph*sd-tl*cd)*nn,n2=sp*nn;
+    const n0=nr*ca-nt*sa,n1=nr*sa+nt*ca;
+    const front=n0*vl0+n1*vl1+n2*vl2>0,nl=n0*ll0+n1*ll1+n2*ll2;
+    let light=.42+.58*max(0,front?nl:-nl)+.08*abs(nl);
+    if(front)light*=lerp(.8,1,ease(u/.4));              // глубина чаши темнее, но теплее
+    const vein=u>.1&&u<.9&&(av<hs||big&&front&&u>.2&&(abs(av-.4)<hs||abs(av-.72)<hs));
+    light=clamp(vein?light+.2:light);
+    tepalInk(pal,outer,u,v,light,front,o,ripe);
+    let code;
+    if(SPECK)code=42;
+    else if(vein)code=veinCode;
+    else if(front&&u<.16)code=light>.5?38:37;             // & %
+    else code=rampCode(light);
+    put(bx+rad*rx+tan*qx+axl*ax,by+rad*ry+tan*qy+axl*ay,bz+rad*rz+tan*qz+axl*az,code,INK);
+   }
+   r+=step*sp;a+=step*cph;
+  }
+ }
+ // Шесть длинных тычинок и пестик.
+ const ext=ease((oIn-.22)/.6);if(ext<.03||!pal.fil)return;
+ const fil=pal.fil,NS=ceil(size*2.4);
+ for(let k=0;k<=6;k++){
+  const pist=k===6,ang=p.rot+PI/6+k*PI/3+.22*sin(k*2.7+p.ph),ca=pist?0:cos(ang),sa=pist?1:sin(ang);
+  const ln=(pist?.90:.70+.05*sin(k*1.9))*size*ext,spr=(pist?.07:.31)*size*ext;
+  const sway=.05*gust*sin(2.6*t+k*1.3);
+  let lx=0,ly=0,lz=0,wx=bx,wy=by,wz=bz;
+  for(let n=1;n<=NS;n++){
+   const s=n/NS,rad=spr*pow(s,1.7)*(1+sway),axl=ln*s*(1-.12*s);
+   const x=rad*ca,y=rad*sa-.035*size*s*s*ext;
+   const qx=bx+x*e1x+y*e2x+axl*ax,qy=by+x*e1y+y*e2y+axl*ay,qz=bz+x*e1z+y*e2z+axl*az;
+   if(n>2)put(qx,qy,qz,stroke(qx-wx,qy-wy,qz-wz),ink(fil[0],fil[1],lerp(50,84,s)),.4);
+   lx=x;ly=y;lz=axl;wx=qx;wy=qy;wz=qz;
+  }
+  if(pist){
+   for(let q=-1;q<=1;q++)put(wx+q*.03*size*e1x,wy+q*.03*size*e1y+.01*size,wz+q*.03*size*e1z,64,ink(84,46,72),.8);
+  }else{
+   // пыльник лежит поперёк нити
+   for(let q=-3;q<=3;q++)for(let w=0;w<2;w++){
+    const d=q*.022*size,x=lx-sa*d,y=ly+ca*d,zz=lz+w*.03*size;
+    const a=pal.anth,b=pal.anthD,e=abs(q)===3||w===1&&abs(q)===2;
+    put(bx+x*e1x+y*e2x+zz*ax,by+x*e1y+y*e2y+zz*ay,bz+x*e1z+y*e2z+zz*az,e?111:48,e?ink(b[0],b[1],b[2]):ink(a[0],a[1],a[2]),.9);
+   }
+  }
+ }
+}
+
+function drawPlant(p,t){
+ const x=(t-p.grow[0])/(p.grow[1]-p.grow[0]);if(x<=0)return;
+ const g=G(x);
+ const swell=span(t,p.swell),crack=p.crack?span(t,p.crack):0,spread=p.spread?span(t,p.spread):0,curl=p.curl?span(t,p.curl):0;
+ const lag=(p.P[9]*WX+p.P[11]*WZ+45)*.012;
+ p.wS=wind(t-lag-.16,rStem);p.wH=wind(t-lag-.16,rHead);
+ p.ampNow=p.amp*(1+.3*spread);
+ p.sagNow=p.sag*(.22*swell+.78*spread)*(1+.05*sin(.7*t+p.ph));
+ p.iX=.45*sin(.53*t+p.ph);p.iZ=.38*sin(.41*t+1.3*p.ph);
+ // стебель
+ const steps=max(2,ceil(p.len*g*3));
+ stemAt(p,0);let px=SX,py=SY,pz=SZ;
+ const young=8*(1-clamp(x));
+ for(let n=1;n<=steps;n++){
+  const u=g*n/steps;stemAt(p,u);
+  put(SX,SY,SZ,stroke(SX-px,SY-py,SZ-pz),ink(104-10*(young/8)*(n/steps),50,34+14*u+young*(n/steps)));
+  px=SX;py=SY;pz=SZ;
+ }
+ for(const lf of p.leaves)if(g>lf.u)drawLeaf(p,lf,t);
+ // бутон и цветок на верхушке
+ stemAt(p,max(0,g-.03));const qx=SX,qy=SY,qz=SZ;
+ stemAt(p,g);const bx=SX,by=SY,bz=SZ;
+ let ax=bx-qx,ay=by-qy,az=bz-qz,l=hypot(ax,ay,az)||1;ax/=l;ay/=l;az/=l;
+ if(p.face){const k=ease(.12*crack+.88*spread);ax=lerp(ax,p.face[0],k);ay=lerp(ay,p.face[1],k)-.10*spread;az=lerp(az,p.face[2],k)}
+ // головка отстаёт от стебля и догоняет его
+ const tiltW=.07*p.wH+.12*(p.wH-p.wS);
+ ax+=WX*tiltW;az+=WZ*tiltW;ay-=.05*abs(p.wH);
+ l=hypot(ax,ay,az);ax/=l;ay/=l;az/=l;
+ const size=p.L*(.10+.07*g+.83*swell);
+ const oOut=p.half*crack+(1-p.half)*ease(spread/.78);
+ const oIn=p.spread?ease((spread-.2)/.8):.04*crack;
+ const ripe=p.pal===PAL.green?.3*swell:ease((swell-.25)/.75);
+ drawFlower(p,t,bx,by,bz,ax,ay,az,size,oOut,oIn,curl,ripe,max(0,p.wS));
+}
+
+// ---------- редкие звёзды на фоне ----------
+const STARS=Array.from({length:46},(_,i)=>({i:floor(h1(i*3+1)*CELLS),ph:h1(i*7+2)*6.28,big:h1(i*5+4)>.8}));
+const FAR=-1e30;
+
+// ---------- кадр ----------
+const opt={};
+function readHash(){for(const k in opt)delete opt[k];location.hash.slice(1).split('&').forEach(s=>{const [k,v]=s.split('=');if(k&&v!==undefined&&isFinite(+v))opt[k]=+v});
+ if('yaw' in opt)slide=yaw=opt.yaw;if('pitch' in opt)tilt=opt.pitch}
+readHash();addEventListener('hashchange',readHash);
+let start=performance.now(),last=-100,ms=0;
+function draw(now){
+ requestAnimationFrame(draw);if(now-last<30)return;last=now;
+ const now0=performance.now(),t='t' in opt?opt.t:(now-start)/1000;
+ yaw+=(slide-yaw)*.24;pitch+=(tilt+.07-pitch)*.24;cy=cos(yaw);sy=sin(yaw);cp=cos(pitch);sp=sin(pitch);
+ [LX,LY,LZ]=toWorld(-.46,.62,.635);[VX,VY,VZ]=toWorld(0,0,1);
+ zbuf.fill(-Infinity);
+ for(const s of STARS){zbuf[s.i]=FAR;gbuf[s.i]=s.big?43:46;cbuf[s.i]=ink(220,20,46+26*sin(.8*t+s.ph))}
+ for(const p of plants)drawPlant(p,t);
+ pix.fill(0xFF060505);
+ for(let i=0;i<CELLS;i++){
+  const z=zbuf[i];if(z===-Infinity)continue;
+  const m=MASK[gbuf[i]],c=cbuf[i];
+  // дальние цветы чуть темнее - букет читается по глубине
+  const f=z===FAR?256:floor(256*min(1,max(.5,.80+z/95)));
+  const r=(c&255)*f>>8,g=(c>>8&255)*f>>8,b=(c>>16&255)*f>>8;
+  let o=floor(i/COLS)*CH*PW+(i%COLS)*CW,k=0;
+  for(let y=0;y<CH;y++,o+=PW)for(let x=0;x<CW;x++){
+   const a=m[k++];
+   if(a>20)pix[o+x]=(0xFF000000|(b*a>>8)<<16|(g*a>>8)<<8|(r*a>>8))>>>0;
+  }
+ }
+ ctx.putImageData(frame,0,0);
+ ms+=(performance.now()-now0-ms)*.1;
+}
+
+// ---------- управление: поворот пальцем на 360°, стрелки, повтор роста ----------
+let drag=null;
+function rotate(dx,dy){slide+=dx;tilt=max(-.8,min(.9,tilt+dy))}
+canvas.addEventListener('pointerdown',e=>{if(drag)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY};try{canvas.setPointerCapture(e.pointerId)}catch(_){}});
+canvas.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;rotate((e.clientX-drag.x)*.012,(e.clientY-drag.y)*.009);drag.x=e.clientX;drag.y=e.clientY});
+const release=e=>{if(drag&&drag.id===e.pointerId)drag=null};
+canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);canvas.addEventListener('lostpointercapture',release);
+canvas.addEventListener('keydown',e=>{const d={ArrowLeft:[-.2,0],ArrowRight:[.2,0],ArrowUp:[0,.12],ArrowDown:[0,-.12]}[e.key];if(d){e.preventDefault();rotate(d[0],d[1])}});
+document.querySelector('button').addEventListener('click',()=>{start=performance.now();delete opt.t});
+requestAnimationFrame(draw);
+</script></html>
