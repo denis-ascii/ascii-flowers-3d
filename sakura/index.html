@@ -3,10 +3,8 @@
   ASCII Sakura 3D
   Author: denis.ascii - https://asciistudio.art - https://www.instagram.com/denis.ascii/
 
-  RU: Бесплатно для личного использования и учёбы. Публикуете видео, скрин или свою версию -
-      отметьте автора: @denis.ascii. Не удаляйте эту подпись. Продавать нельзя.
-  EN: Free for personal use and learning. If you post a video, a screenshot or your own version,
-      credit the author: @denis.ascii. Keep this notice. Not for resale.
+  Free for personal use and learning. If you post a video, a screenshot or your own version,
+  credit the author: @denis.ascii. Keep this notice. Not for resale.
 -->
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>ASCII Sakura 3D · denis.ascii</title>
 <style>
@@ -25,7 +23,7 @@ button:active{background:#232027}
 <script>
 'use strict';
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
-// WIDE=true - кадр 16:9 (1920x1080), WIDE=false - вертикальный для телефона (1080x1908)
+// WIDE=true - 16:9 frame (1920x1080), WIDE=false - vertical frame for phones (1080x1908)
 const WIDE=true;
 const COLS=WIDE?320:180,ROWS=WIDE?120:212,CW=6,CH=9,CELLS=COLS*ROWS,PW=COLS*CW,PH=ROWS*CH;
 canvas.width=PW;canvas.height=PH;
@@ -37,7 +35,7 @@ const lerp=(a,b,k)=>a+(b-a)*k;
 const h1=n=>{const s=sin(n*127.1+311.7)*43758.5453;return s-floor(s)};
 function ih(x){x|=0;x=Math.imul(x^x>>>16,0x45d9f3b);x=Math.imul(x^x>>>16,0x45d9f3b);return ((x^x>>>16)>>>0)/4294967296}
 
-// ---------- печатные знаки в трёх размерах: крупный, средний и мелкий ----------
+// ---------- printed glyphs in three sizes: large, medium and small ----------
 const FONT='ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace';
 function makeMasks(L){
  const w=CW*L,h=CH*L,c=document.createElement('canvas');c.width=w;c.height=h;
@@ -54,7 +52,7 @@ function makeMasks(L){
 }
 const MASK=[null,makeMasks(1),makeMasks(2),null,makeMasks(4)];
 
-// ---------- цвет ----------
+// ---------- color ----------
 const INKS=new Uint32Array(120*21*51);
 function ink(h,s,l){
  const hq=((round(h/3)%120)+120)%120,sq=round(clamp(s/100)*20),lq=round(clamp(l/100)*50),i=(hq*21+sq)*51+lq;
@@ -66,7 +64,7 @@ function ink(h,s,l){
  }
  return c;
 }
-const ICE=0xFFFFF1E8; // #E8F1FF - холодный белый, которым сначала проступает код
+const ICE=0xFFFFF1E8; // #E8F1FF - cold white, the first color of the code as it appears
 function mix(a,b,k){
  const j=1-k;
  return (0xFF000000|((a>>16&255)*j+(b>>16&255)*k)<<16|((a>>8&255)*j+(b>>8&255)*k)<<8|((a&255)*j+(b&255)*k))>>>0;
@@ -74,14 +72,14 @@ function mix(a,b,k){
 const lum=c=>((c&255)*.3+(c>>8&255)*.59+(c>>16&255)*.11)/255;
 const RAMP=':=+xoO0088##@@';
 const rampCode=light=>RAMP.charCodeAt(min(RAMP.length-1,floor(clamp(light)*RAMP.length)));
-// знаки «кода», которыми картинка проявляется, - от редких к плотным
+// "code" glyphs that reveal the picture, from sparse to dense
 const CODE_LO=':;-=+icvtxzn',CODE_MID='uyjYCxzo{}<>/?',CODE_HI='$@#%&B80QWM';
 function codeChar(l,seed){const s=l<.34?CODE_LO:l<.6?CODE_MID:CODE_HI;return s.charCodeAt(floor(ih(seed)*s.length))}
 
-// знаки цветов: в тени точки, на свету звёздочки и кружки, самые светлые - крупные O 8 %
+// blossom glyphs: dots in the shade, asterisks and circles in the light, the brightest are the big O 8 %
 const BLM=['.,:','+:*.','*o+','o%*O','O8%o'].map(w=>[...w].map(ch=>ch.charCodeAt(0)));
 function bloomCode(l,i){const b=BLM[l<.2?0:l<.4?1:l<.6?2:l<.8?3:4];return b[(i*7)%b.length]}
-// ---------- камера ----------
+// ---------- camera ----------
 const CAM=260,ZOOM=WIDE?10.5:12,YC=WIDE?34:47;
 let yaw=0,pitch=.06,slide=0,tilt=0,cy=1,sy=0,cp=1,sp=0,LX=0,LY=0,LZ=1;
 let UX=0,UY=-1,UZ=0,curT=0;
@@ -97,7 +95,7 @@ function put(x,y,z,code,col,kind,bias){
   const i=r*COLS+c;if(d<=zbuf[i])return;
   zbuf[i]=d;gbuf[i]=code;cbuf[i]=col;kbuf[i]=kind;return;
  }
- // приближено: точка закрывает несколько клеток, чтобы между знаками не было дыр
+ // zoomed in: one point covers several cells, so there are no holes between the glyphs
  const c0=c-(FP>>1),r0=r-(FP>>1);
  if(c0+FP<=0||r0+FP<=0||c0>=COLS||r0>=ROWS)return;
  for(let rr=max(0,r0);rr<min(ROWS,r0+FP);rr++)for(let cc=max(0,c0);cc<min(COLS,c0+FP);cc++){
@@ -105,7 +103,7 @@ function put(x,y,z,code,col,kind,bias){
   zbuf[i]=d;gbuf[i]=code;cbuf[i]=col;kbuf[i]=kind;
  }
 }
-// Штрих по направлению линии на экране: - / | \
+// Stroke that follows the direction of a line on screen: - / | \
 function stroke(dx,dy,dz){
  const X=dx*cy-dz*sy,F=dx*sy+dz*cy,U=dy*cp-F*sp;
  let a=atan2(U,X);if(a<0)a+=PI;
@@ -113,7 +111,7 @@ function stroke(dx,dy,dz){
 }
 function toWorld(X,Y,Z){const h=Y*cp+Z*sp,f=-Y*sp+Z*cp;return [X*cy+f*sy,h,-X*sy+f*cy]}
 
-// ---------- ветер: отдельные порывы сбоку, между ними тишина ----------
+// ---------- wind: separate gusts from the side, silence in between ----------
 const WX=.96,WZ=-.28,GAP=5.2;
 let shakeAt=-1e9;
 const rLeaf=x=>x<=0?0:(x/.36)*exp(1-x/.36);
@@ -124,7 +122,7 @@ function wind(t,resp){
  return s+1.6*resp(t-shakeAt);
 }
 
-// ---------- построение ветки (один раз) ----------
+// ---------- building a branch (once) ----------
 let seed=0x5a17;
 function rnd(){seed^=seed<<13;seed>>>=0;seed^=seed>>>17;seed^=seed<<5;seed>>>=0;return seed/4294967296}
 const add3=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub3=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],mul3=(a,k)=>[a[0]*k,a[1]*k,a[2]*k];
@@ -134,7 +132,7 @@ function randUnit(){for(;;){const v=[rnd()*2-1,rnd()*2-1,rnd()*2-1],l=len3(v);if
 function basis(A){const e1=norm3(cross3(A,abs(A[1])>.9?[1,0,0]:[0,1,0]));return [e1,cross3(A,e1)]}
 
 const Q={x:[],y:[],z:[],nx:[],ny:[],nz:[],tx:[],ty:[],tz:[],f:[],o:[],u:[],h:[],s:[],l0:[],l1:[],m:[],c:[],two:[],k:[],b:[]};
-// m: 0 - штрих вдоль направления t, 1 - плотность по свету, 2 - постоянный знак c
+// m: 0 - stroke along the direction t, 1 - density by light, 2 - fixed glyph c
 function pt(p,n,t,f,o,u,col,m,c,two,k,b){
  Q.x.push(p[0]);Q.y.push(p[1]);Q.z.push(p[2]);Q.nx.push(n[0]);Q.ny.push(n[1]);Q.nz.push(n[2]);
  Q.tx.push(t[0]);Q.ty.push(t[1]);Q.tz.push(t[2]);Q.f.push(f);Q.o.push(o);Q.u.push(u);
@@ -142,7 +140,7 @@ function pt(p,n,t,f,o,u,col,m,c,two,k,b){
 }
 const BARK=[350,18,13,50],LENT=[28,18,30,64],TWIG=[356,24,28,54],PEDI=[10,36,30,52];
 
-// Кора: продольные штрихи, поперёк - светлые чечевички, как у вишни.
+// Bark: strokes along the trunk, pale lenticels across it, as on a real cherry tree.
 function tube(path,rad,fl,cum){
  for(let i=0;i<path.length-1;i++){
   const a=path[i],b=path[i+1],seg=len3(sub3(b,a)),T=norm3(sub3(b,a)),[N1,N2]=basis(T);
@@ -171,24 +169,24 @@ function crPath(P,n){
  out.push(P[P.length-1].slice());return out;
 }
 const cumOf=path=>{const c=[0];for(let i=1;i<path.length;i++)c.push(c[i-1]+len3(sub3(path[i],path[i-1])));return c};
-// ---------- плакучая сакура: ствол, ветви аркой и свисающие розовые пряди ----------
+// ---------- weeping cherry: trunk, arching branches and hanging pink strands ----------
 const CROWN=[0,40,0],CR=[38,28,38];
 const PINK=[[336,50,46,95],[344,34,60,100]];
 const STR={f:[],ph:[],x:[],y:[],z:[]};
-const SPX=[],SPY=[],SPZ=[],SPF=[]; // точки, откуда срываются лепестки
+const SPX=[],SPY=[],SPZ=[],SPF=[]; // points where petals break off
 function blossomAt(c,rr,f,o,u,sdir){
  const n=max(3,round(rr*rr*5.2));
  for(let k=0;k<n;k++){
   const d=randUnit(),q=add3(c,mul3(d,rr*(.5+.5*rnd())));
   const g=norm3([(q[0]-CROWN[0])/CR[0],(q[1]-CROWN[1])/CR[1],(q[2]-CROWN[2])/CR[2]]);
   const nr=norm3(add3(mul3(d,.55),mul3(g,.75))),v=rnd();
-  if(v<.1)pt(q,nr,sdir,f,o,u,[332,62,22,52],2,42,0,2,.05);        // тёмно-розовая серединка
-  else if(v>.94)pt(q,nr,sdir,f,o,u,[350,14,70,94],3,0,0,2,.05);    // светлый блик
+  if(v<.1)pt(q,nr,sdir,f,o,u,[332,62,22,52],2,42,0,2,.05);        // dark pink center
+  else if(v>.94)pt(q,nr,sdir,f,o,u,[350,14,70,94],3,0,0,2,.05);    // bright highlight
   else pt(q,nr,sdir,f,o,u,v<.55?PINK[0]:PINK[1],3,0,0,2,0);
  }
  if(rnd()<.12){SPX.push(c[0]);SPY.push(c[1]);SPZ.push(c[2]);SPF.push(f)}
 }
-// Прядь свисает под своим весом: сначала уходит чуть наружу, дальше - отвесно вниз.
+// A strand hangs under its own weight: first it goes slightly outwards, then straight down.
 function strand(p,out,L,f0){
  const o=STR.f.length;STR.f.push(f0);STR.ph.push(rnd()*6.28);STR.x.push(p[0]+out[0]*2);STR.y.push(p[1]-L*.55);STR.z.push(p[2]+out[2]*2);
  const n=ceil(L/.38),spread=2+4.5*rnd();let prev=p;
@@ -210,7 +208,7 @@ function limb(S,out,reach,top,r0,f0,sub){
  let next=tot*.22;
  for(let i=1;i<path.length;i++){
   const T=norm3(sub3(path[i],path[i-1]));
-  if(cum[i]>tot*.25&&rnd()<.5)blossomAt(add3(path[i],add3([0,.8,0],mul3(randUnit(),1.2))),1.3+1.6*rnd(),fl[i],-1,0,T);   // розовая «подушка» поверх ветви
+  if(cum[i]>tot*.25&&rnd()<.5)blossomAt(add3(path[i],add3([0,.8,0],mul3(randUnit(),1.2))),1.3+1.6*rnd(),fl[i],-1,0,T);   // a pink "cushion" on top of the branch
   if(cum[i]<next)continue;
   next=cum[i]+1.5+1.2*rnd();
   const off=norm3([out[0]+(rnd()-.5)*1.2,0,out[2]+(rnd()-.5)*1.2]);
@@ -225,14 +223,14 @@ function limb(S,out,reach,top,r0,f0,sub){
 {
  const path=crPath([[0,-10,0],[1.5,10,.5],[-.5,26,0],[.5,38,0]],6),cum=cumOf(path),tot=cum[cum.length-1];
  tube(path,cum.map(c=>lerp(4,2.2,c/tot)),cum.map(c=>.35*c/tot),cum);
- // корни расходятся у земли
+ // roots spread out near the ground
  for(let k=0;k<5;k++){const a=k*1.26+.3,d=[cos(a),-.35,sin(a)],pp=[[0,-6,0],add3([0,-6,0],mul3(d,6))];tube(pp,[1.6,.5],[0,0],cumOf(pp))}
  const NLIMB=11;
  for(let i=0;i<NLIMB;i++){
   const a=i*2*PI/NLIMB+.3*(rnd()-.5),S=[0,34+4*rnd(),0];
   limb(S,[cos(a),0,sin(a)],27+8*rnd(),15+5*rnd(),1.7,.35,true);
  }
- // верх купола: гроздья по своду, с просветами - без провала в середине
+ // top of the crown: clusters over the dome with gaps, no hollow in the middle
  for(let k=0;k<420;k++){
   const a=rnd()*2*PI,el=acos(1-rnd()*.95),x=sin(el)*cos(a),z=sin(el)*sin(a),y=cos(el);
   if(ih(floor(a*5)*37+floor(el*7)*91)<.3&&rnd()<.75)continue;
@@ -241,7 +239,7 @@ function limb(S,out,reach,top,r0,f0,sub){
  }
 }
 const LANT=[];
-// ---------- земля, бамбуковая ограда и фонари-тётин вокруг дерева, как в парке Маруяма ----------
+// ---------- ground, bamboo fence and chochin lanterns around the tree, as in Maruyama Park ----------
 {
  for(let gx=-24;gx<=24;gx+=.7)for(let gz=-24;gz<=24;gz+=.7){
   const x=gx+(rnd()-.5)*.4,z=gz+(rnd()-.5)*.4;if(hypot(x,z)>24*(1-.1*sin(atan2(z,x)*3)))continue;
@@ -264,7 +262,7 @@ const LANT=[];
   if(k%3===0)for(let y=-10.2;y<LYY+2;y+=.35)pt([LR*cos(a+.06),y,LR*sin(a+.06)],[cos(a),0,sin(a)],[0,1,0],0,-1,0,[25,25,16,34],0,0,1,1,0);
  }
 }
-// упаковка в массивы
+// pack into arrays
 const NP=Q.x.length,F32=a=>Float32Array.from(a);
 const PX=F32(Q.x),PY=F32(Q.y),PZ=F32(Q.z),PNX=F32(Q.nx),PNY=F32(Q.ny),PNZ=F32(Q.nz),PTX=F32(Q.tx),PTY=F32(Q.ty),PTZ=F32(Q.tz);
 const PU=F32(Q.u),PHU=F32(Q.h),PS=F32(Q.s),PL0=F32(Q.l0),PL1=F32(Q.l1),PB=F32(Q.b);
@@ -274,7 +272,7 @@ const NS=STR.f.length,FLUT=new Float32Array(NS),SWX=new Float32Array(NS),SWZ=new
 const DX=new Float32Array(NB),DY=new Float32Array(NB),DZ=new Float32Array(NB);
 for(const k in Q)Q[k]=null;
 
-// Ствол закреплён; чем ниже по пряди, тем позже и сильнее она отвечает порыву - как маятник.
+// The trunk is fixed; the lower a point on a strand, the later and stronger it answers a gust, like a pendulum.
 function sway(t){
  for(let b=0;b<NB;b++){
   const f=b/(NB-1)*FMAX,q=.7*pow(f,1.4)*wind(t-.38*f-.1,rStem);
@@ -286,7 +284,7 @@ function sway(t){
  }
 }
 
-// ---------- лепестки срываются ветром, летят, ложатся на землю или рассыпаются кодом ----------
+// ---------- petals break off in the wind, fly, land on the ground or crumble into code ----------
 const GROUND=-10,NPET=900,PART=Array.from({length:NPET},(_,id)=>({id,on:false}));
 const GN=1600,GX=new Float32Array(GN),GZ=new Float32Array(GN),GT=new Float32Array(GN).fill(-1e9),GCH=new Uint8Array(GN),GL=new Float32Array(GN);
 let gHead=0,pseed=1,simT=0,spawnAcc=0;
@@ -340,12 +338,12 @@ function drawPetals(t){
    put(p.x+(ih(p.id*7)-.5)*d*3,p.y+d*1.2,p.z,codeChar(.5,p.id*31+floor(t*12)),mix(0xFF000000,mix(ICE,col,.4),1-d),3,.5);
    continue;
   }
-  // плашмя - круглый знак, вполоборота - тоньше, ребром - чёрточка
+  // flat - a round glyph, half-turned - a thinner one, edge-on - a dash
   const code=fv>.7?(p.id&1?111:42):fv>.35?(p.id&1?99:61):stroke(a[0],a[1],a[2]);
   put(p.x,p.y,p.z,code,col,3,5);
   if(fv>.4)put(p.x+a[0]*.3,p.y+a[1]*.3,p.z+a[2]*.3,code,col,3,5);
  }
- // опавшие лепестки на земле медленно тают
+ // fallen petals on the ground slowly fade away
  for(let i=0;i<GN;i++){
   const age=simT-GT[i];if(age<0||age>80)continue;
   const fade=1-ease((age-50)/30);
@@ -354,7 +352,7 @@ function drawPetals(t){
 }
 
 
-// ---------- фонари-тётин: нарисованы знаками, внутри огонь мерцает и меняет знаки ----------
+// ---------- chochin lanterns: drawn with glyphs, the fire inside flickers and changes them ----------
 const LSPR=["  _|_  "," (===) ","(#@#@#)","(@#O#@)","(#@#@#)","(@#@#@)"," (===) ","  '|'  "],FIRE='#@%&8O0$';
 function cellPut(cc,rr,d,code,col,kind){
  for(let a=0;a<FP;a++)for(let b=0;b<FP;b++){const r=rr*FP+b,c=cc*FP+a;
@@ -364,13 +362,13 @@ function drawLanterns(t){
  for(const L of LANT){
   const X=L.x*cy-L.z*sy,F=L.x*sy+L.z*cy,H=L.y-YC,U=H*cp-F*sp,Z=F*cp+H*sp,k=ZOOM*zoom*CAM/(CAM-Z);
   const cx=COLS/2+panX+X*k/CW,cyy=ROWS/2+panY-U*k/CH,c0=floor(cx/FP)-3,r0=floor(cyy/FP)-3;
-  // огонь свечи: неровное дыхание яркости
+  // candle flame: its brightness breathes unevenly
   const fl=.72+.16*sin(t*7.3+L.ph)+.08*sin(t*17.1+2*L.ph)+.06*ih(L.id*7+floor(t*12));
   for(let rr=0;rr<8;rr++)for(let cc=0;cc<7;cc++){
    let ch=LSPR[rr].charCodeAt(cc);if(ch===32)continue;
    let col;
-   if(rr===0||rr===7)col=ink(20,18,22);                                         // крышка и кисточка
-   else if(ch===40||ch===41||ch===61)col=L.red?ink(2,90,36+12*fl):ink(36,50,56+12*fl); // каркас
+   if(rr===0||rr===7)col=ink(20,18,22);                                         // cap and tassel
+   else if(ch===40||ch===41||ch===61)col=L.red?ink(2,90,36+12*fl):ink(36,50,56+12*fl); // frame
    else{ch=FIRE.charCodeAt(floor(ih(L.id*31+cc*7+rr*13+floor(t*9+L.ph))*FIRE.length));
     const mid=1-abs(cc-3)/3.5;
     col=L.red?ink(12+14*mid,98,44+34*fl*mid):ink(44,82,66+30*fl*mid)}
@@ -379,14 +377,14 @@ function drawLanterns(t){
  }
 }
 
-// ---------- подпись ----------
+// ---------- signature ----------
 const SIGN='denis.ascii';
 function drawSign(){
  const r=ROWS-3,c0=COLS-SIGN.length-3;
  for(let k=0;k<SIGN.length;k++){const i=r*COLS+c0+k;zbuf[i]=1e6;gbuf[i]=SIGN.charCodeAt(k);cbuf[i]=ink(220,10,48);kbuf[i]=9}
 }
 
-// ---------- проявление из кода: крупные знаки -> средние -> мелкие, потом цвет и форма ----------
+// ---------- emerging from code: large glyphs -> medium -> small, then color and shape ----------
 const B4C=COLS>>2,B2C=COLS>>1,NB4=B4C*(ROWS>>2),NB2=B2C*(ROWS>>1);
 const rep4=new Int32Array(NB4),rz4=new Float32Array(NB4),rep2=new Int32Array(NB2),rz2=new Float32Array(NB2);
 const REVEAL_END=7.3;
@@ -433,7 +431,7 @@ function composite(T){
     continue;
    }
   }
-  // редкие случайные знаки - «помехи», из которых начинается проявление
+  // sparse random glyphs - the "noise" the picture starts from
   if(noise>0&&ih(i*7919+tick*104729)<noise){
    const g=CODE_LO+CODE_MID;
    blit(i,1,r,c,g.charCodeAt(floor(ih(i+tick)*g.length)),mix(0xFF000000,ICE,.25+.45*ih(i*3+tick)));
@@ -441,8 +439,8 @@ function composite(T){
  }
 }
 
-// ---------- фон: ночной Киото - холмы, огни города, пагода Ясака, тории, луна ----------
-// Панорама на 4 экрана: при повороте дерева фон медленно уходит вбок.
+// ---------- background: Kyoto at night - hills, city lights, Yasaka pagoda, torii, moon ----------
+// A panorama 4 screens wide: when the tree turns, the background slowly slides sideways.
 const PANW=COLS*4,GLN=WIDE?108:169,VS=WIDE?.72:1,RO0=WIDE?0:-10,PCODE=new Uint8Array(PANW*ROWS),PCOL=new Uint32Array(PANW*ROWS),PFL=new Uint8Array(PANW*ROWS),BF=new Uint8Array(CELLS);
 let bseed=0x77e1;
 function brnd(){bseed^=bseed<<13;bseed>>>=0;bseed^=bseed>>>17;bseed^=bseed<<5;bseed>>>=0;return bseed/4294967296}
@@ -490,7 +488,7 @@ function torii(C,base,S){
  for(let k=0;k<30;k++){const cx=brnd()*PANW,cy=hill(cx)+(4+brnd()*12)*VS,rx=(3+brnd()*5)*max(.8,VS),ry=rx*.55;
   for(let r=floor(cy-ry);r<=cy+ry;r++)for(let c=floor(cx-rx);c<=cx+rx;c++){const q=((c-cx)/rx)**2+((r-cy)/ry)**2;
    if(q<1&&brnd()<.75)pset(c,r,brnd()<.5?'o':brnd()<.5?'%':'8',ink(338,42,24+20*(1-q)),2)}}
- // земля переднего плана: редкий гравий, ближе к низу гуще
+ // foreground: sparse gravel, denser towards the bottom
  for(let r=GLN+1;r<ROWS;r++){const q=(r-GLN-1)/(ROWS-GLN-1);for(let c=0;c<PANW;c++)if(brnd()<.18+.3*q){const v=brnd();pset(c,r,v<.5?'.':v<.8?',':':',ink(28,12,7+9*q+3*brnd()),0)}}
  for(let c=0;c<PANW;c++)pset(c,GLN,'_',ink(28,10,14),0);
  pagoda(WIDE?42:12,GLN-1,WIDE?VS:1.12);torii(WIDE?284:430,GLN-1,VS);
@@ -503,17 +501,17 @@ function drawBackdrop(t){
   for(let c=0;c<COLS;c++){const i=r*COLS+c;if(zbuf[i]!==-Infinity)continue;
    const pc=((c-sh)%PANW+PANW)%PANW,j=pr*PANW+pc,code=PCODE[j];
    if(code){let col=PCOL[j];const fl=PFL[j];
-    if(fl===2&&ih(j*7+tw*131)<.12)col=mix(0xFF000000,col,.35);           // огни города мерцают
-    else if(fl===0&&pr<124&&ih(j+tw*977)<.1)col=mix(0xFF000000,col,.3);   // звёзды тоже
+    if(fl===2&&ih(j*7+tw*131)<.12)col=mix(0xFF000000,col,.35);           // city lights flicker
+    else if(fl===0&&pr<124&&ih(j+tw*977)<.1)col=mix(0xFF000000,col,.3);   // so do the stars
     zbuf[i]=-1e4;gbuf[i]=code;cbuf[i]=col;kbuf[i]=6;BF[i]=fl;continue}
-   // туман над городом плывёт по ветру
+   // mist drifts over the city with the wind
    if(pr>GLN-33*VS&&pr<GLN+7*VS){const fc=floor(pc-t*2.4);
     if(ih(floor(fc/7)*17+floor(pr/3)*29)<.38&&ih(fc*61+pr*7)<.16){zbuf[i]=-1e4;gbuf[i]=ih(fc+pr)<.5?126:45;cbuf[i]=ink(270,16,12);kbuf[i]=6;BF[i]=0}}
   }
  }
 }
 
-// ---------- свечение: светлые лепестки, фонари, луна и огни мягко светятся; лучи луны ----------
+// ---------- glow: bright petals, lanterns, the moon and lights glow softly; moon rays ----------
 const GW=COLS>>1,GH=ROWS>>1,GNN=GW*GH,ER=new Float32Array(GNN),EG=new Float32Array(GNN),EB=new Float32Array(GNN),TMP=new Float32Array(GNN);
 const gcv=document.createElement('canvas');gcv.width=GW;gcv.height=GH;
 const gctx=gcv.getContext('2d'),gimg=gctx.createImageData(GW,GH),g32=new Uint32Array(gimg.data.buffer);
@@ -536,13 +534,13 @@ function glow(T){
   const c=cbuf[i],R=c&255,G=c>>8&255,B=c>>16&255,l=(R*.3+G*.59+B*.11)/255,r=floor(i/COLS),cc=i-r*COLS;
   let w=k===2?(l>.5?(l-.5)*1.7:0):k===3?.45*l:k===7?(l>.25?1.2+3.2*l:0):k===6?(BF[i]===1?1.5:BF[i]===2?.55*l:0):0;
   w*=fade;
-  // фонарик: рядом с курсором или пальцем всё подсвечивается
+  // flashlight: everything near the cursor or finger lights up
   if(flash>.01){const dx=(cc-hand.x)/22,dy=(r-hand.y)/15,q=dx*dx+dy*dy;if(q<1)w+=flash*(1-q)*(1-q)*1.4*(.25+l)}
   if(w<=0)continue;
   const j=(r>>1)*GW+(cc>>1);ER[j]+=R*w;EG[j]+=G*w;EB[j]+=B*w;
  }
  for(let p=0;p<2;p++){boxBlur(ER,4);boxBlur(EG,4);boxBlur(EB,4)}
- // косые лучи от луны вниз, сквозь крону; медленно переливаются
+ // slanted rays from the moon down through the crown; they shimmer slowly
  const mx=MOONX/2,my=MOONY/2;
  if(fade>0&&mx>-40&&mx<GW+40){
   for(let y=0;y<GH;y++){const dy=y-my;if(dy<=3)continue;
@@ -556,7 +554,7 @@ function glow(T){
  ctx.globalCompositeOperation='lighter';ctx.imageSmoothingEnabled=true;ctx.drawImage(gcv,0,0,PW,PH);ctx.globalCompositeOperation='source-over';
 }
 
-// ---------- кадр ----------
+// ---------- frame ----------
 const opt={};
 function readHash(){for(const k in opt)delete opt[k];location.hash.slice(1).split('&').forEach(s=>{const [k,v]=s.split('=');if(k&&v!==undefined&&isFinite(+v))opt[k]=+v});
  if('yaw' in opt)slide=yaw=opt.yaw;if('pitch' in opt)tilt=opt.pitch}
@@ -577,7 +575,7 @@ function draw(now){
   let lt;if(PT2[i]){const ad=d<0?-d:d,ae=e<0?-e:e;lt=.36+.64*(ad>ae?ad:ae)}else{const m2=d>e?d:e;lt=.16+.84*(m2>0?m2:0)}
   const light=lt;
   const m=PM[i],code=m===0?stroke(PTX[i],PTY[i],PTZ[i]):m===1?rampCode(light):m===3?bloomCode(light,i):PC[i],kk=PK[i];
-  // в тени цветы уходят в лиловый, на свету - светло-розовые
+  // blossoms turn violet in the shade and pale pink in the light
   put(x,y,z,code,ink(kk===2?PHU[i]-(1-light)*30:PHU[i],PS[i],PL0[i]+(PL1[i]-PL0[i])*light),kk,PB[i]);
  }
  drawLanterns(t);drawPetals(t);drawSign();drawBackdrop(t);
@@ -587,7 +585,7 @@ function draw(now){
 }
 
 
-// ---------- рука: курсор или палец раскачивает пряди и стряхивает лепестки ----------
+// ---------- hand: the cursor or finger sways the strands and shakes petals off ----------
 const hand={x:-1e9,y:-1e9,vx:0,vy:0,last:0,inside:false};let tPrev=performance.now();
 function touchStrands(){
  const now=performance.now(),dt=min(.05,(now-tPrev)/1000);tPrev=now;
@@ -608,7 +606,7 @@ function touchStrands(){
   SWX[o]=max(-9,min(9,SWX[o]+SVX[o]*dt));SWZ[o]=max(-9,min(9,SWZ[o]+SVZ[o]*dt));
  }
 }
-// сорванный рукой лепесток летит в сторону движения
+// a petal torn off by hand flies in the direction of the movement
 function knock(x,y,z,hx){
  const p=PART.find(q=>!q.on);if(!p)return;
  const [RX,,RZ]=toWorld(1,0,0),v=prnd();
@@ -616,13 +614,13 @@ function knock(x,y,z,hx){
  p.axis=randUnitP();p.ang=prnd()*6.28;p.w=2+4*prnd();p.ph=prnd()*6.28;
  p.h=v<.3?338:348;p.s=v<.3?44:v<.75?26:8;p.l0=v<.3?56:66;p.l1=v<.3?90:100;p.dis=prnd()<.35;p.dAt=2+3*prnd();
 }
-// нажатие по дереву: сильный порыв, пряди мотает, лепестки летят вихрем
+// a tap on the tree: a strong gust, strands swing, petals whirl
 function shake(){
  shakeAt=curT;const [RX,,RZ]=toWorld(1,0,0);
  for(let o=0;o<NS;o++){SVX[o]+=(prnd()-.5)*16+RX*6;SVZ[o]+=(prnd()-.5)*16+RZ*6}
  for(let n=0;n<170;n++){const p=PART.find(q=>!q.on);if(!p)break;spawn(curT);p.vx+=(prnd()-.2)*7;p.vy+=prnd()*3.5;p.vz+=(prnd()-.5)*7}
 }
-// клиентские координаты -> клетки сетки (холст вписан с полями по краям)
+// client coordinates -> grid cells (the canvas is fitted with margins)
 function toCell(e){
  const r=canvas.getBoundingClientRect(),s=min(r.width/PW,r.height/PH),ox=(r.width-PW*s)/2,oy=(r.height-PH*s)/2;
  return [(e.clientX-r.left-ox)/s/CW,(e.clientY-r.top-oy)/s/CH];
@@ -632,7 +630,7 @@ function moveHand(e){
  if(now-hand.last<200){hand.vx=hand.vx*.4+.6*(x-hand.x)/dt*16;hand.vy=hand.vy*.4+.6*(y-hand.y)/dt*16}else{hand.vx=hand.vy=0}
  hand.x=x;hand.y=y;hand.last=now;hand.inside=true;
 }
-// ---------- приближение: колесо, два пальца, + и -, двойной щелчок - обратно ----------
+// ---------- zoom: wheel, two fingers, + and -; double click resets it ----------
 function zoomAt(f,cx,cy_){
  const z=max(1,min(2.5,zoomT*f)),g=z/zoomT;zoomT=z;
  const ax=cx-COLS/2,ay=cy_-ROWS/2;panXT=ax-(ax-panXT)*g;panYT=ay-(ay-panYT)*g;
@@ -641,7 +639,7 @@ function zoomAt(f,cx,cy_){
 canvas.addEventListener('wheel',e=>{e.preventDefault();const [x,y]=toCell(e);zoomAt(exp(-e.deltaY*(e.deltaMode?.03:.001)),x,y)},{passive:false});
 canvas.addEventListener('dblclick',()=>{zoomT=1;panXT=panYT=0});
 
-// ---------- управление: поворот пальцем на 360°, стрелки, сборка заново ----------
+// ---------- controls: drag to rotate 360°, arrow keys, rebuild ----------
 const ptrs=new Map();let pinch=null;
 function rotate(dx,dy){slide+=dx;tilt=max(-.8,min(.9,tilt+dy))}
 function pinchState(){const [a,b]=[...ptrs.values()];return {d:hypot(a.x-b.x,a.y-b.y),m:{clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2}}}
