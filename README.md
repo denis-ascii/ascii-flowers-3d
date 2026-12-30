@@ -5,7 +5,7 @@ Two 3D scenes drawn entirely with text characters. Each one is a single HTML fil
 | Sakura at night | Lilies |
 |---|---|
 | ![ASCII Sakura 3D](media/sakura.gif) | ![ASCII Lilies 3D](media/lilies.gif) |
-| [Live demo](https://denisbitpro1993.github.io/ascii-flowers-3d/sakura/) · [code](sakura/index.html) | [Live demo](https://denisbitpro1993.github.io/ascii-flowers-3d/lilies/) · [code](lilies/index.html) |
+| [Live demo](https://denis-ascii.github.io/ascii-flowers-3d/sakura/) · [code](sakura/index.html) | [Live demo](https://denis-ascii.github.io/ascii-flowers-3d/lilies/) · [code](lilies/index.html) |
 
 ## Run it
 
